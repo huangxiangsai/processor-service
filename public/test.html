@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>文件处理服务功能测试</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            opacity: 0.9;
+            font-size: 1.1em;
+        }
+
+        .content {
+            padding: 30px;
+        }
+
+        .section {
+            margin-bottom: 30px;
+            padding: 25px;
+            border: 2px solid #e3f2fd;
+            border-radius: 12px;
+            background: #f8fcff;
+        }
+
+        .section h3 {
+            color: #1976d2;
+            margin-bottom: 15px;
+            font-size: 1.3em;
+        }
+
+        .file-input {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        .file-input input[type="file"] {
+            flex: 1;
+            padding: 12px;
+            border: 2px dashed #4facfe;
+            border-radius: 8px;
+            background: #f0f8ff;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s ease;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(79, 172, 254, 0.3);
+        }
+
+        .btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .btn-secondary {
+            background: #6c757d;
+        }
+
+        .result {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            border-left: 4px solid #4facfe;
+        }
+
+        .result h4 {
+            color: #495057;
+            margin-bottom: 10px;
+        }
+
+        .result pre {
+            background: white;
+            padding: 15px;
+            border-radius: 6px;
+            overflow-x: auto;
+            font-size: 0.9em;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .status {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.85em;
+            font-weight: 600;
+        }
+
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        .status.processing {
+            background: #fff3cd;
+            color: #856404;
+        }
+
+        .progress {
+            width: 100%;
+            height: 8px;
+            background: #e9ecef;
+            border-radius: 4px;
+            overflow: hidden;
+            margin: 10px 0;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            transition: width 0.3s ease;
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                margin: 10px;
+                border-radius: 10px;
+            }
+            
+            .header {
+                padding: 20px;
+            }
+            
+            .header h1 {
+                font-size: 2em;
+            }
+            
+            .file-input {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📁 文件处理服务功能测试</h1>
+            <p>基于 https://m.devsai.com/ 的API接口测试</p>
+        </div>
+
+        <div class="content">
+            <!-- 文件上传测试 -->
+            <div class="section">
+                <h3>📤 1. 文件上传测试</h3>
+                <div class="file-input">
+                    <input type="file" id="uploadFile" accept=".rar,.pdf,.doc,.docx">
+                    <button class="btn" id="uploadBtn">上传文件</button>
+                </div>
+                <div id="uploadResult" class="result" style="display: none;"></div>
+            </div>
+
+            <!-- RAR解压测试 -->
+            <div class="section">
+                <h3>🗜️ 2. RAR解压测试</h3>
+                <div class="file-input">
+                    <input type="file" id="rarFile" accept=".rar">
+                    <button class="btn" id="extractBtn">解压RAR</button>
+                </div>
+                <div class="file-input">
+                    <input type="password" id="rarPassword" placeholder="密码（可选）" style="padding: 12px; border: 1px solid #ddd; border-radius: 8px; flex: 1;">
+                </div>
+                <div id="extractResult" class="result" style="display: none;"></div>
+            </div>
+
+            <!-- PDF转换测试 -->
+            <div class="section">
+                <h3>🖼️ 3. PDF转图片测试</h3>
+                <div class="file-input">
+                    <input type="file" id="pdfFile" accept=".pdf">
+                    <button class="btn" id="convertBtn">转换PDF</button>
+                </div>
+                <div class="file-input">
+                    <input type="number" id="pageNumber" value="1" min="1" placeholder="页码" style="padding: 12px; border: 1px solid #ddd; border-radius: 8px; width: 100px;">
+                </div>
+                <div id="convertResult" class="result" style="display: none;"></div>
+            </div>
+
+            <!-- 完整流程测试 -->
+            <div class="section">
+                <h3>🚀 4. 完整流程测试</h3>
+                <button class="btn" id="fullTestBtn">运行完整测试</button>
+                <div id="fullTestResult" class="result" style="display: none;"></div>
+            </div>
+
+            <!-- 服务状态 -->
+            <div class="section">
+                <h3>📊 5. 服务状态</h3>
+                <button class="btn" id="statusBtn">检查服务状态</button>
+                <div id="serviceStatus" class="result" style="display: none;"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/public/js/test.js"></script>
+    
+</body>
+</html>
