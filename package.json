@@ -6,7 +6,16 @@
   "scripts": {
     "start": "node src/app.js",
     "dev": "nodemon src/app.js",
-    "test": "jest"
+    "test": "jest",
+    "restart": "./restart.sh",
+    "stop": "pkill -f 'node src/app.js'",
+    "status": "./run.sh status",
+    "logs": "./run.sh logs",
+    "serve": "./run.sh start",
+    "pm2:start": "pm2 start src/app.js --name file-processor-service",
+    "pm2:restart": "pm2 restart file-processor-service",
+    "pm2:stop": "pm2 stop file-processor-service",
+    "pm2:logs": "pm2 logs file-processor-service"
   },
   "keywords": [
     "file-processing",
@@ -18,6 +27,7 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
+    "archiver": "^7.0.1",
     "axios": "^1.12.2",
     "compression": "^1.7.4",
     "cors": "^2.8.5",

@@ -64,12 +64,62 @@ cp .env.example .env
 ```
 
 ### 3. 启动服务
+
+#### 方式一：使用启动脚本（推荐）
+```bash
+# 启动服务
+./start.sh start
+
+# 重启服务
+./start.sh restart
+
+# 停止服务
+./start.sh stop
+
+# 查看状态
+./start.sh status
+
+# 开发模式
+./start.sh dev
+
+# 查看日志
+./start.sh logs
+```
+
+#### 方式二：使用 npm 命令
 ```bash
 # 开发模式
 npm run dev
 
 # 生产模式
 npm start
+
+# 重启服务
+npm run restart
+
+# 停止服务
+npm run stop
+
+# 查看状态
+npm run status
+```
+
+#### 方式三：使用服务管理脚本
+```bash
+# PM2 方式
+./service.sh pm2 start
+./service.sh pm2 restart
+./service.sh pm2 status
+
+# SystemD 方式（需要 root 权限）
+./service.sh systemd install
+./service.sh systemd start
+./service.sh systemd status
+
+# Docker 方式
+./service.sh docker build
+./service.sh docker start
+./service.sh docker status
 ```
 
 服务将在 http://localhost:3000 启动
@@ -266,12 +316,65 @@ npm run lint
 
 ## 部署
 
-### Docker部署
+### 1. 简单部署（推荐）
+使用内置的启动脚本，支持自动重启和状态监控：
+```bash
+# 启动服务
+./start.sh start
+
+# 设置开机自启动（可选）
+echo "$(pwd)/start.sh start" >> ~/.bashrc
+```
+
+### 2. PM2 部署（生产环境推荐）
+```bash
+# 安装 PM2
+npm install -g pm2
+
+# 使用配置文件启动
+pm2 start pm2.config.js --env production
+
+# 或使用脚本管理
+./service.sh pm2 start
+
+# 设置开机启动
+pm2 startup
+pm2 save
+```
+
+### 3. SystemD 部署（Linux 系统服务）
+```bash
+# 安装为系统服务
+./service.sh systemd install
+
+# 启动服务
+./service.sh systemd start
+
+# 设置开机启动（自动完成）
+```
+
+### 4. Docker 部署
+```bash
+# 构建镜像
+./service.sh docker build
+
+# 启动容器
+./service.sh docker start
+
+# 或使用 docker-compose
+docker-compose up -d
+```
+
+### 5. 手动部署
 ```dockerfile
-FROM node:16-alpine
+FROM node:18-alpine
 
 # 安装系统依赖
-RUN apk add --no-cache unrar p7zip libreoffice
+RUN apk add --no-cache \
+    imagemagick \
+    poppler-utils \
+    p7zip \
+    && rm -rf /var/cache/apk/*
 
 WORKDIR /app
 COPY package*.json ./
@@ -282,10 +385,44 @@ EXPOSE 3000
 CMD ["npm", "start"]
 ```
 
-### PM2部署
+## 服务管理
+
+### 启动脚本命令
 ```bash
-npm install -g pm2
-pm2 start src/app.js --name file-processor
+./start.sh start      # 启动服务
+./start.sh stop       # 停止服务
+./start.sh restart    # 重启服务
+./start.sh status     # 查看状态
+./start.sh dev        # 开发模式
+./start.sh logs       # 查看日志
+./start.sh clean-logs # 清理日志
+```
+
+### 服务管理脚本命令
+```bash
+# PM2 管理
+./service.sh pm2 start|stop|restart|status|logs|delete
+
+# SystemD 管理
+./service.sh systemd install|start|stop|restart|status|logs|uninstall
+
+# Docker 管理
+./service.sh docker build|start|stop|restart|status|logs|remove
+
+# 手动管理
+./service.sh manual start|stop|restart|status|logs
+```
+
+### NPM 脚本命令
+```bash
+npm start           # 启动服务
+npm run dev         # 开发模式
+npm run restart     # 重启服务
+npm run stop        # 停止服务
+npm run status      # 查看状态
+npm run pm2:start   # PM2 启动
+npm run pm2:restart # PM2 重启
+npm run pm2:logs    # PM2 日志
 ```
 
 ## 许可证

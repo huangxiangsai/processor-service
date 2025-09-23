@@ -16,43 +16,37 @@ class PdfService {
   // 获取PDF信息
   async getPdfInfo(pdfPath) {
     try {
-      // 使用ImageMagick identify命令获取PDF信息
-      const command = `identify -format "%n" "${pdfPath}[0]"`;
-      const { stdout } = await execAsync(command);
-      
-      // 从输出中提取页数信息
+      // 使用pdfinfo命令获取PDF信息
+      const { stdout } = await execAsync(`pdfinfo "${pdfPath}" | grep 'Pages:' | awk '{print $2}'`);
       const pageCount = parseInt(stdout.trim()) || 1;
-
+      
       return {
         pageCount: pageCount,
         format: 'PDF'
       };
     } catch (error) {
-      // 如果identify失败，使用更简单的方法
+      // 如果pdfinfo不可用，使用ImageMagick identify
       try {
-        // 尝试使用pdfinfo命令（如果可用）
-        const { stdout } = await execAsync(`pdfinfo "${pdfPath}" | grep 'Pages:' | awk '{print $2}'`);
+        const { stdout } = await execAsync(`identify -format "%n" "${pdfPath}[0]"`);
         const pageCount = parseInt(stdout.trim()) || 1;
         return { pageCount, format: 'PDF' };
       } catch (fallbackError) {
-        // 如果都失败，返回默认值
         return { pageCount: 1, format: 'PDF' };
       }
     }
   }
 
-  // 转换PDF为图片
+  // 转换PDF为图片 - 修复版
   async convertPdfToImages(pdfPath, options = {}) {
     const {
       format = this.imageConfig.format,
       quality = this.imageConfig.quality,
       density = this.imageConfig.density,
-      outputSubDir,
-      pageRange
+      outputSubDir
     } = options;
 
     // 创建输出目录
-    const baseOutputPath = path.join(this.outputDir, 'pdf-images');
+    const baseOutputPath = path.join(this.outputDir, 'converted');
     const outputPath = outputSubDir 
       ? path.join(baseOutputPath, outputSubDir)
       : path.join(baseOutputPath, `pdf_${Date.now()}`);
@@ -62,42 +56,52 @@ class PdfService {
     try {
       // 获取PDF信息
       const pdfInfo = await this.getPdfInfo(pdfPath);
-      
-      // 配置pdf2pic
-      const convert = pdf2pic.fromPath(pdfPath, {
-        density: density,
-        saveFilename: "page",
-        savePath: outputPath,
-        format: format,
-        width: this.imageConfig.maxWidth,
-        height: this.imageConfig.maxHeight
-      });
-
       const results = [];
-      const startPage = pageRange?.start || 1;
-      const endPage = pageRange?.end || pdfInfo.pageCount;
 
-      // 转换指定页面范围
-      for (let pageNum = startPage; pageNum <= endPage; pageNum++) {
+      // 转换所有页面
+      for (let pageNum = 0; pageNum < pdfInfo.pageCount; pageNum++) {
         try {
-          const result = await convert(pageNum);
+          const outputFile = path.join(outputPath, `page_${pageNum + 1}.${format}`);
           
-          // 使用sharp优化图片
-          const optimizedPath = path.join(outputPath, `page_${pageNum}_optimized.${format}`);
-          await this.optimizeImage(result.path, optimizedPath, quality);
+          // 使用ImageMagick convert命令转换PDF页面
+          // -trim 参数移除多余白边
+          // -background none 设置透明背景
+          // -alpha remove 移除alpha通道（避免白底问题）
+          const command = `convert -density ${density} "${pdfPath}[${pageNum}]" \
+            -trim \
+            -background white \
+            -alpha remove \
+            -quality ${quality} \
+            -resize ${this.imageConfig.maxWidth}x${this.imageConfig.maxHeight} \
+            "${outputFile}"`;
           
-          // 删除原始文件，保留优化后的文件
-          await fs.remove(result.path);
+          await execAsync(command);
+          
+          // 使用sharp进一步优化图片（移除Alpha通道）
+          const optimizedPath = path.join(outputPath, `page_${pageNum + 1}_optimized.${format}`);
+          await sharp(outputFile)
+            .flatten({ background: '#FFFFFF' }) // 确保白色背景
+            .toFile(optimizedPath);
+          
+          // 删除中间文件
+          await fs.remove(outputFile);
+          
+          const finalSize = (await fs.stat(optimizedPath)).size;
           
           results.push({
-            page: pageNum,
-            filename: `page_${pageNum}_optimized.${format}`,
+            page: pageNum + 1,
+            filename: `page_${pageNum + 1}_optimized.${format}`,
             path: optimizedPath,
-            size: (await fs.stat(optimizedPath)).size
+            size: finalSize
           });
+          
         } catch (pageError) {
-          console.warn(`转换第${pageNum}页失败:`, pageError.message);
+          console.warn(`转换第${pageNum + 1}页失败:`, pageError.message);
         }
+      }
+
+      if (results.length === 0) {
+        throw new Error('所有页面转换都失败了');
       }
 
       return {
@@ -111,25 +115,12 @@ class PdfService {
 
     } catch (error) {
       // 清理失败的输出目录
-      await fs.remove(outputPath);
+      await fs.remove(outputPath).catch(() => {});
       throw new Error(`PDF转换失败: ${error.message}`);
     }
   }
 
-  // 优化图片
-  async optimizeImage(inputPath, outputPath, quality) {
-    try {
-      await sharp(inputPath)
-        .jpeg({ quality: quality })
-        .png({ quality: quality })
-        .toFile(outputPath);
-    } catch (error) {
-      // 如果优化失败，直接复制原文件
-      await fs.copy(inputPath, outputPath);
-    }
-  }
-
-  // 使用ImageMagick转换单页PDF
+  // 转换单页PDF
   async convertSinglePage(pdfPath, pageNumber, options = {}) {
     const {
       format = this.imageConfig.format,
@@ -143,19 +134,31 @@ class PdfService {
     const outputFile = path.join(outputDir, `page_${pageNumber}.${format}`);
     
     try {
-      // 使用ImageMagick convert命令直接转换PDF
-      const command = `convert -density ${density} "${pdfPath}[${
-        pageNumber - 1
-      }]" -quality ${quality} -units PixelsPerInch "${outputFile}"`;
+      // 使用ImageMagick convert命令转换单页
+      const command = `convert -density ${density} "${pdfPath}[${pageNumber - 1}]" \
+        -trim \
+        -background white \
+        -alpha remove \
+        -quality ${quality} \
+        -resize ${this.imageConfig.maxWidth}x${this.imageConfig.maxHeight} \
+        "${outputFile}"`;
       
-      const { stdout, stderr } = await execAsync(command);
+      await execAsync(command);
+
+      // 优化图片
+      const optimizedPath = path.join(outputDir, `page_${pageNumber}_optimized.${format}`);
+      await sharp(outputFile)
+        .flatten({ background: '#FFFFFF' })
+        .toFile(optimizedPath);
+      
+      await fs.remove(outputFile);
 
       return {
         success: true,
         page: pageNumber,
-        filename: `page_${pageNumber}.${format}`,
-        path: outputFile,
-        size: (await fs.stat(outputFile)).size
+        filename: `page_${pageNumber}_optimized.${format}`,
+        path: optimizedPath,
+        size: (await fs.stat(optimizedPath)).size
       };
 
     } catch (error) {

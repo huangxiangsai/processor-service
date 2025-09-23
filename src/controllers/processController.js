@@ -1,11 +1,12 @@
 const express = require('express');
 const path = require('path');
 const fs = require('fs-extra');
+const archiver = require('archiver');
 const { asyncHandler } = require('../middleware/errorHandler');
 const rarService = require('../services/rarService');
 const pdfService = require('../services/pdfService');
 const docService = require('../services/docService');
-const { fileExists } = require('../utils/fileUtils');
+const { fileExists, readDirRecursive } = require('../utils/fileUtils');
 const config = require('../config/config');
 
 const router = express.Router();
@@ -285,5 +286,187 @@ router.get('/status', (req, res) => {
     }
   });
 });
+
+// 获取解压文件列表
+router.get('/extracted-files', asyncHandler(async (req, res) => {
+  try {
+    const extractDir = path.join(config.upload.outputDir, 'extracted');
+    if (!(await fs.pathExists(extractDir))) {
+      return res.json({
+        message: '没有解压文件',
+        data: []
+      });
+    }
+
+    const extractionDirs = await fs.readdir(extractDir);
+    const extractedFiles = [];
+
+    for (const dir of extractionDirs) {
+      const dirPath = path.join(extractDir, dir);
+      const stat = await fs.stat(dirPath);
+      
+      const files = await readDirRecursive(dirPath);
+      
+      extractedFiles.push({
+        extractionId: dir,
+        directory: dirPath,
+        fileCount: files.length,
+        extractedAt: stat.mtime,
+        files: files
+      });
+    }
+
+    res.json({
+      message: '解压文件列表获取成功',
+      data: extractedFiles
+    });
+  } catch (error) {
+    res.status(500).json({
+      error: '获取解压文件列表失败',
+      message: error.message
+    });
+  }
+}));
+
+// 访问解压文件
+router.get('/extracted-files/:extractionId/*', asyncHandler(async (req, res) => {
+  const { extractionId } = req.params;
+  const filePath = req.params[0];
+  
+  const fullPath = path.join(config.upload.outputDir, 'extracted', extractionId, filePath);
+  
+  if (!(await fileExists(fullPath))) {
+    return res.status(404).json({
+      error: '文件不存在',
+      message: '找不到指定的文件'
+    });
+  }
+
+  res.sendFile(fullPath);
+}));
+
+// 获取转换的图片文件列表
+router.get('/converted-images', asyncHandler(async (req, res) => {
+  try {
+    const convertDir = path.join(config.upload.outputDir, 'converted');
+    if (!(await fs.pathExists(convertDir))) {
+      return res.json({
+        message: '没有转换的图片文件',
+        data: []
+      });
+    }
+
+    const conversionDirs = await fs.readdir(convertDir);
+    const convertedImages = [];
+
+    for (const dir of conversionDirs) {
+      const dirPath = path.join(convertDir, dir);
+      const stat = await fs.stat(dirPath);
+      
+      const images = await readDirRecursive(dirPath);
+      
+      convertedImages.push({
+        conversionId: dir,
+        directory: dirPath,
+        imageCount: images.length,
+        convertedAt: stat.mtime,
+        images: images
+      });
+    }
+
+    res.json({
+      message: '转换图片列表获取成功',
+      data: convertedImages
+    });
+  } catch (error) {
+    res.status(500).json({
+      error: '获取转换图片列表失败',
+      message: error.message
+    });
+  }
+}));
+
+// 下载转换的图片包
+router.get('/converted-images/:conversionId/download', asyncHandler(async (req, res) => {
+  const { conversionId } = req.params;
+  
+  const conversionDir = path.join(config.upload.outputDir, 'converted', conversionId);
+  
+  if (!(await fs.pathExists(conversionDir))) {
+    return res.status(404).json({
+      error: '转换目录不存在',
+      message: '找不到指定的转换目录'
+    });
+  }
+
+  const archive = archiver('zip', {
+    zlib: { level: 9 }
+  });
+
+  res.attachment(`${conversionId}.zip`);
+
+  archive.pipe(res);
+  archive.directory(conversionDir, false);
+  archive.finalize();
+}));
+
+// 访问转换的图片文件
+router.get('/converted-images/:conversionId/*', asyncHandler(async (req, res) => {
+  const { conversionId } = req.params;
+  const filePath = req.params[0];
+  
+  const fullPath = path.join(config.upload.outputDir, 'converted', conversionId, filePath);
+  
+  if (!(await fileExists(fullPath))) {
+    return res.status(404).json({
+      error: '文件不存在',
+      message: '找不到指定的文件'
+    });
+  }
+
+  res.sendFile(fullPath);
+}));
+
+// 删除解压文件
+router.delete('/extracted-files/:extractionId', asyncHandler(async (req, res) => {
+  const { extractionId } = req.params;
+  
+  const extractionDir = path.join(config.upload.outputDir, 'extracted', extractionId);
+  
+  if (!(await fs.pathExists(extractionDir))) {
+    return res.status(404).json({
+      error: '解压目录不存在',
+      message: '找不到指定的解压目录'
+    });
+  }
+
+  await fs.remove(extractionDir);
+  
+  res.json({
+    message: '解压文件删除成功',
+    data: { extractionId }
+  });
+}));
+
+// 删除转换的图片文件
+router.delete('/converted-images/:conversionId', asyncHandler(async (req, res) => {
+  const { conversionId } = req.params;
+  
+  const conversionDir = path.join(config.upload.outputDir, 'converted', conversionId);
+  
+  if (!(await fs.pathExists(conversionDir))) {
+    return res.status(404).json({
+      error: '转换目录不存在',
+      message: '找不到指定的转换目录'
+    });
+  }
+
+  await fs.remove(conversionDir);
+  
+  res.json({
+    message: '转换图片删除成功',
+    data: { conversionId }
+  });
+}));
 
 module.exports = router;
